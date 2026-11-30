@@ -2,7 +2,7 @@
 
 - トップ（締切が近いもの・新しく始まったもの・毎週のまとめへの入口）
 - 受付中の補助金・公募の一覧（全件、締切が近い順）
-- 業態別（飲食店／食品製造・加工／食品卸・小売）
+- 業種別（その業種向けのものが一定数あるところだけ）と、業種の一覧
 - 都道府県別（その都道府県が対象のものが一定数あるところだけ）と、都道府県の一覧
 
 週ごとの号（issues/）とは別。号は週が変われば古くなるが、こちらは毎日中身が入れ替わる。
@@ -16,7 +16,7 @@ from typing import Any
 from .classify import COMMON, PREFECTURES
 from .config import SITE_DIR, Config
 from .models import KIND_SUBSIDY, Item
-from .render import TYPE_PAGES, _env, type_pages, days_left, fmt_date, write_sitemap
+from .render import _env, days_left, fmt_date, type_pages, write_sitemap
 
 PREF_SLUGS = [
     "hokkaido", "aomori", "iwate", "miyagi", "akita", "yamagata", "fukushima",
@@ -37,6 +37,8 @@ AREAS = [
 # 都道府県別のページは、その都道府県だけ（または数県だけ）が対象のものがこの件数以上あるときに作る。
 # 少ないページは中身の薄いページになり、検索の評価を下げるため作らない
 MIN_LOCAL_ITEMS = 3
+# 業種別のページも同じ考え方で、その業種向けのものがこの件数以上あるときに作る（always_page の業種は除く）
+MIN_TYPE_ITEMS = 3
 # これ以上の都道府県が並んでいる補助金は「広い地域が対象」とみなし、全国と同じ扱いにする
 WIDE_REGION_MIN = 10
 # トップの「受付が始まった」に載せる日数
@@ -91,7 +93,6 @@ def _common_ctx(cfg: Config, now: datetime) -> dict[str, Any]:
         "days_left": lambda it: days_left(it.deadline_dt, now),
         "attr": {s["id"]: s.get("attribution", s.get("publisher", "")) for s in cfg.sources},
         "uses_jgrants": any(s.get("type") == "jgrants" and s.get("enabled", True) for s in cfg.sources),
-        "type_pages": type_pages(),
         "base": _base(cfg),
     }
 
@@ -101,9 +102,16 @@ def _write(path: Path, html: str) -> None:
     path.write_text(html, encoding="utf-8")
 
 
+def _drop_old(folder: Path, keep: set[str]) -> None:
+    """基準を下回ったページを消す（一覧の index.html は残す）。"""
+    for old in folder.glob("*.html") if folder.exists() else []:
+        if old.name != "index.html" and old.name not in keep:
+            old.unlink()
+
+
 def build(items: dict[str, Item], cfg: Config, now: datetime, archive: list[dict[str, Any]],
           out: Path = SITE_DIR) -> dict[str, Any]:
-    """トップ・一覧・業態別・都道府県別・個人情報・サイトマップを作り直す。作ったページの数を返す。"""
+    """トップ・一覧・業種別・都道府県別・個人情報・サイトマップを作り直す。作ったページの数を返す。"""
     env = _env()
     base = _common_ctx(cfg, now)
     soon_days = int(cfg.s("issue", "deadline_soon_days", default=30))
@@ -116,25 +124,36 @@ def build(items: dict[str, Item], cfg: Config, now: datetime, archive: list[dict
     new.sort(key=lambda i: i.published_dt, reverse=True)
     made = {"top": 1, "list": 1, "gyotai": 0, "chiiki": 0}
 
-    # 業態別
-    type_counts = {}
-    for name, slug, label, desc in TYPE_PAGES:
-        own = [it for it in opened if name in it.business_types]
-        common = [it for it in opened if COMMON in it.business_types and name not in it.business_types]
-        type_counts[slug] = len(own) + len(common)
-        _write(out / "gyotai" / f"{slug}.html", env.get_template("topic.html").render(
-            **base, root="../", path=f"gyotai/{slug}.html",
+    # 業種別：どの業種のページを作るかを先に決める（全ページの「探す」欄に、作ったページだけを出すため）
+    common = [it for it in opened if COMMON in it.business_types]
+    type_rows = []
+    for t in type_pages(cfg.rules):
+        own = [it for it in opened if t["name"] in it.business_types]
+        type_rows.append({**t, "own": own, "count": len(own),
+                          "page": t["always"] or len(own) >= MIN_TYPE_ITEMS})
+    built = [r for r in type_rows if r["page"]]
+    base["type_pages"] = built
+
+    for r in built:
+        label, n = r["label"], r["count"] + len(common)
+        _write(out / "gyotai" / f"{r['slug']}.html", env.get_template("topic.html").render(
+            **base, root="../", path=f"gyotai/{r['slug']}.html",
             title=f"{label}が使える補助金・公募の一覧（受付中・{base['updated_ym']}更新）",
             h1=f"{label}が使える補助金・公募",
-            crumbs=[("業態から探す", None), (label, None)],
-            lead=(f"{base['today']}時点で受付中の補助金・公募のうち、{label}（{desc}）が使えるもの"
-                  f"{len(own) + len(common)}件を、締切が近い順に並べています。"),
-            sections=[(f"{label}向けの補助金・公募", own),
+            crumbs=[("業種から探す", "index.html"), (label, None)],
+            lead=(f"{base['today']}時点で受付中の補助金・公募のうち、{label}（{r['desc']}）が使えるもの"
+                  f"{n}件を、締切が近い順に並べています。"),
+            sections=[(f"{label}向けの補助金・公募", r["own"]),
                       ("業種を問わず使える補助金・公募（中小企業・小規模事業者向けなど）", common)],
-            description=(f"{label}が使える受付中の補助金・公募{len(own) + len(common)}件を締切が近い順に。"
+            description=(f"{label}が使える受付中の補助金・公募{n}件を締切が近い順に。"
                          "対象地域・締切・発表元の原文リンク付きで、毎朝更新。"),
         ))
         made["gyotai"] += 1
+    _drop_old(out / "gyotai", {f"{r['slug']}.html" for r in built})
+    _write(out / "gyotai" / "index.html", env.get_template("gyotai.html").render(
+        **base, root="../", path="gyotai/", rows=type_rows, common_count=len(common), min_own=MIN_TYPE_ITEMS,
+        title=f"業種から探す 補助金・公募の一覧（受付中・{base['updated_ym']}更新）",
+    ))
 
     # 都道府県別（基準を満たすところだけ）。基準を下回ったページは消す
     wide = wide_items(opened)
@@ -149,47 +168,44 @@ def build(items: dict[str, Item], cfg: Config, now: datetime, archive: list[dict
         keep.add(f"{slug}.html")
         _write(out / "chiiki" / f"{slug}.html", env.get_template("topic.html").render(
             **base, root="../", path=f"chiiki/{slug}.html",
-            title=f"{pref}の飲食店・食品事業者が使える補助金・公募（受付中・{base['updated_ym']}更新）",
-            h1=f"{pref}の飲食店・食品事業者が使える補助金・公募",
+            title=f"{pref}の補助金・公募の一覧（受付中・{base['updated_ym']}更新）",
+            h1=f"{pref}の事業者が使える補助金・公募",
             crumbs=[("都道府県から探す", "index.html"), (pref, None)],
             lead=(f"{base['today']}時点で受付中の補助金・公募のうち、{pref}が対象のもの{len(loc)}件と、"
                   f"全国が対象のもの{len(wide)}件を、締切が近い順に並べています。"
                   "市区町村が独自に出している補助金は載っていないことがあります。"),
             sections=[(f"{pref}が対象の補助金・公募", loc), ("全国が対象の補助金・公募", wide)],
-            description=(f"{pref}の飲食店・食品メーカー・食品卸が使える受付中の補助金・公募を締切が近い順に。"
-                         f"{pref}が対象のもの{len(loc)}件、全国対象{len(wide)}件。毎朝更新。"),
+            description=(f"{pref}の事業者が使える受付中の補助金・公募を締切が近い順に。"
+                         f"{pref}が対象のもの{len(loc)}件、全国対象{len(wide)}件。業種別にも探せます。毎朝更新。"),
         ))
         made["chiiki"] += 1
-    for old in (out / "chiiki").glob("*.html") if (out / "chiiki").exists() else []:
-        if old.name != "index.html" and old.name not in keep:
-            old.unlink()
+    _drop_old(out / "chiiki", keep)
     areas = [(area, [r for r in pref_rows if r["pref"] in prefs]) for area, prefs in AREAS]
     _write(out / "chiiki" / "index.html", env.get_template("chiiki.html").render(
         **base, root="../", path="chiiki/", areas=areas, wide_count=len(wide), min_local=MIN_LOCAL_ITEMS,
-        title=f"都道府県から探す 飲食店・食品事業者の補助金・公募（{base['updated_ym']}更新）",
+        title=f"都道府県から探す 補助金・公募の一覧（受付中・{base['updated_ym']}更新）",
     ))
 
     # 受付中の一覧（全件）
     _write(out / "list" / "index.html", env.get_template("topic.html").render(
         **base, root="../", path="list/",
-        title=f"飲食店・食品事業者が使える補助金・公募の一覧（受付中{len(opened)}件・{base['updated_ym']}更新）",
-        h1="飲食店・食品事業者が使える補助金・公募の一覧",
+        title=f"受付中の補助金・公募の一覧（{len(opened)}件・{base['updated_ym']}更新）",
+        h1="受付中の補助金・公募の一覧",
         crumbs=[("受付中の一覧", None)],
-        lead=(f"{base['today']}時点で受付中の補助金・公募のうち、飲食・食品の事業者が使えるもの"
-              f"{len(opened)}件を、締切が近い順に並べています。"),
+        lead=f"{base['today']}時点で受付中の補助金・公募{len(opened)}件を、締切が近い順に並べています。",
         sections=[(f"締切が{soon_days}日以内", soon), (f"締切まで{soon_days}日より先", later)],
-        description=(f"飲食店・食品メーカー・食品卸が使える受付中の補助金・公募{len(opened)}件を締切が近い順に。"
-                     "業態別・都道府県別にも探せます。発表元の原文リンク付きで毎朝更新。"),
+        description=(f"受付中の補助金・公募{len(opened)}件を締切が近い順に。"
+                     "業種別・都道府県別にも探せます。発表元の原文リンク付きで毎朝更新。"),
     ))
 
     # トップ
     _write(out / "index.html", env.get_template("index.html").render(
         **base, root="", path="", soon=soon[:10], soon_total=len(soon), new=new[:10], new_total=len(new),
-        open_total=len(opened), soon_days=soon_days, new_days=NEW_DAYS, archive=archive, type_counts=type_counts,
-        chiiki_pages=[r for r in pref_rows if r["page"]],
+        open_total=len(opened), soon_days=soon_days, new_days=NEW_DAYS, archive=archive,
     ))
     _write(out / "privacy.html", env.get_template("privacy.html").render(**base, root="", path="privacy.html"))
     (out / ".nojekyll").write_text("", encoding="utf-8")
     write_sitemap(out, base["base"], today=now.strftime("%Y-%m-%d"))
-    made.update({"open": len(opened), "soon": len(soon), "new": len(new)})
+    made.update({"open": len(opened), "soon": len(soon), "new": len(new),
+                 "types": {r["name"]: r["count"] for r in type_rows}, "common": len(common)})
     return made

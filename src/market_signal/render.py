@@ -13,16 +13,19 @@ from .models import KIND_GOV, KIND_RECALL, KIND_SUBSIDY, Item
 
 WEEKDAYS = "月火水木金土日"
 
-# 業態別のページ：（振り分けの名前, ファイル名, 題名に使う呼び方, 説明）
-TYPE_PAGES = [
-    ("飲食店", "inshokuten", "飲食店", "レストラン・カフェ・居酒屋・テイクアウト・キッチンカーなど"),
-    ("食品製造", "shokuhin-seizo", "食品製造・加工の事業者", "食品工場・加工場・酒蔵・ワイナリー・6次産業化など"),
-    ("食品卸・小売", "shokuhin-oroshi-kouri", "食品卸・小売の事業者", "食品卸・スーパー・青果／鮮魚／精肉店・酒販店など"),
-]
+def type_pages(rules: dict[str, Any]) -> list[dict[str, Any]]:
+    """業種別のページの定義（config/rules.yaml の business_types のうち、slug があるもの）。"""
+    out = []
+    for name, spec in (rules.get("business_types") or {}).items():
+        if isinstance(spec, dict) and spec.get("slug"):
+            out.append({"name": name, "slug": spec["slug"], "label": spec.get("label") or name,
+                        "desc": spec.get("desc") or "", "always": bool(spec.get("always_page"))})
+    return out
 
 
-def type_pages() -> list[dict[str, str]]:
-    return [{"name": n, "slug": s, "label": l, "desc": d} for n, s, l, d in TYPE_PAGES]
+def built_type_pages(rules: dict[str, Any], out: Path = SITE_DIR) -> list[dict[str, Any]]:
+    """いま公開している業種別のページだけ（号のページの「探す」欄に使う）。"""
+    return [t for t in type_pages(rules) if (out / "gyotai" / f"{t['slug']}.html").exists()]
 
 
 def fmt_date(dt: datetime | None, with_time: bool = False) -> str:
@@ -106,7 +109,7 @@ def issue_context(items: list[Item], cfg: Config, now: datetime, edition: str,
         # 回収・注意喚起の情報源（許可が必要）が無い間は、その欄を出さない
         "show_recall": any(s.get("kind") == KIND_RECALL and s.get("enabled", True) for s in cfg.sources),
         "uses_jgrants": any(s.get("type") == "jgrants" and s.get("enabled", True) for s in cfg.sources),
-        "type_pages": type_pages(),
+        "type_pages": built_type_pages(cfg.rules),
         "root": "../",  # 号のページは issues/ の下にある
     }
 
@@ -126,7 +129,7 @@ def render_email(ctx: dict[str, Any]) -> tuple[str, str, str]:
 
 
 def write_site(ctx: dict[str, Any], archive: list[dict[str, Any]], out: Path = SITE_DIR) -> Path:
-    """週ごとの号のページを書く。トップ・一覧・業態別などは pages.build が毎日作り直す。"""
+    """週ごとの号のページを書く。トップ・一覧・業種別などは pages.build が毎日作り直す。"""
     (out / "issues").mkdir(parents=True, exist_ok=True)
     page = out / "issues" / f"{ctx['issue_slug']}.html"
     page.write_text(render_issue_page(ctx), encoding="utf-8")
@@ -136,15 +139,18 @@ def write_site(ctx: dict[str, Any], archive: list[dict[str, Any]], out: Path = S
 
 def write_sitemap(out: Path, base_url: str, today: str | None = None) -> Path | None:
     """検索エンジンに渡すページの一覧（sitemap.xml）。公開URLが未記入なら作らない。
-    毎日作り直すページ（トップ・一覧・業態別・都道府県別）は、更新日を today にする。"""
+    毎日作り直すページ（トップ・一覧・業種別・都道府県別）は、更新日を today にする。"""
     if not base_url.startswith("http"):
         return None
     base = base_url.rstrip("/") + "/"
     daily = [(base, today)]
     if (out / "list" / "index.html").exists():
         daily.append((base + "list/", today))
+    if (out / "gyotai" / "index.html").exists():
+        daily.append((base + "gyotai/", today))
     for p in sorted((out / "gyotai").glob("*.html")) if (out / "gyotai").exists() else []:
-        daily.append((base + "gyotai/" + p.name, today))
+        if p.name != "index.html":
+            daily.append((base + "gyotai/" + p.name, today))
     if (out / "chiiki" / "index.html").exists():
         daily.append((base + "chiiki/", today))
     for p in sorted((out / "chiiki").glob("*.html")) if (out / "chiiki").exists() else []:

@@ -30,7 +30,7 @@ def test_gov_food_relevant(cfg):
 
 
 def test_gov_excluded(cfg):
-    it = classify(mk(KIND_GOV, "森林・林業に関する食品の話題"), cfg.rules, NOW)
+    it = classify(mk(KIND_GOV, "食品安全委員会の人事異動について"), cfg.rules, NOW)
     assert not it.relevant
 
 
@@ -46,9 +46,12 @@ def test_subsidy_types_and_deadline(cfg):
     assert it.relevant and "飲食店" in it.business_types and it.importance == "高"
 
 
-def test_subsidy_unrelated_dropped(cfg):
-    it = classify(mk(KIND_SUBSIDY, "宇宙機器の研究開発", industries_raw="学術研究"), cfg.rules, NOW)
-    assert not it.relevant
+def test_every_subsidy_is_listed(cfg):
+    # 業種を問わず、補助金・公募はすべて載せる（業種別のページが無い業種でも、一覧と都道府県別には出る）
+    it = classify(mk(KIND_SUBSIDY, "宇宙機器の研究開発", industries_raw="学術研究、専門・技術サービス業"), cfg.rules, NOW)
+    assert it.relevant and it.business_types == []
+    award = classify(mk(KIND_SUBSIDY, "優良事業者の表彰"), cfg.rules, NOW)
+    assert not award.relevant
 
 
 def test_region_from_title(cfg):
@@ -138,11 +141,34 @@ def test_all_industry_subsidy_is_common(cfg):
     assert it.business_types == ["共通"] and it.relevant
 
 
-def test_food_search_hit_makes_relevant(cfg):
-    it = mk(KIND_SUBSIDY, "消費喚起イベントの補助")
-    it.checks["search_keywords"] = ["飲食"]
-    classify(it, cfg.rules, NOW, {"relevant_search_keywords": ["飲食", "食品"]})
-    assert it.relevant
+def test_all_industry_subsidy_ignores_industry_names_in_body(cfg):
+    # 業種を問わない補助金の本文に「介護」「建設」などが例として出てきても、その業種向けにはしない
+    inds = " / ".join(f"業種{i}" for i in range(19))
+    it = mk(KIND_SUBSIDY, "中小企業の省エネ設備導入補助", industries_raw=inds,
+            body_text="介護事業所や建設業など、幅広い業種が対象です")
+    classify(it, cfg.rules, NOW)
+    assert it.business_types == ["共通"]
+
+
+def test_title_names_the_industry(cfg):
+    it = classify(mk(KIND_SUBSIDY, "介護事業所の生産性向上支援"), cfg.rules, NOW)
+    assert it.business_types == ["医療・介護・福祉"]
+    # 「介護休業」は従業員の休業のことで、介護事業者向けではない
+    leave = classify(mk(KIND_SUBSIDY, "介護休業取得応援奨励金"), cfg.rules, NOW)
+    assert "医療・介護・福祉" not in leave.business_types
+    inds = " / ".join(f"業種{i}" for i in range(19))
+    tele = classify(mk(KIND_SUBSIDY, "介護事業所のテレワーク推進", industries_raw=inds), cfg.rules, NOW)
+    assert tele.business_types == ["共通"]
+
+
+def test_procedure_forms_are_not_subsidies(cfg):
+    for t in ("女性活躍情報公開促進奨励金 中止届", "職場環境改善奨励金 実績報告", "職場環境改善奨励金 奨励金請求"):
+        assert not classify(mk(KIND_SUBSIDY, t), cfg.rules, NOW).relevant, t
+
+
+def test_items_from_stopped_source_are_hidden(cfg):
+    it = classify(mk(KIND_GOV, "食品表示基準の一部改正について"), cfg.rules, NOW, {"enabled": False})
+    assert not it.relevant
 
 
 def test_award_excluded(cfg):
@@ -190,26 +216,40 @@ def test_local_and_wide_regions():
     assert pages.wide_items([tokyo, many, zen]) == [many, zen]
 
 
-def test_build_writes_pages_and_drops_thin_prefecture_pages(tmp_path):
+def test_build_writes_pages_and_drops_thin_pages(tmp_path):
     from market_signal import pages
     cfg = Config.load()
     now = datetime(2026, 10, 22, 7, 0, tzinfo=JST)
     items = {f"t{n}": _sub(f"t{n}", f"東京の補助金{n}", "2026-11-01T17:00:00+09:00", ["東京都"], ["飲食店"]) for n in range(3)}
     items["o"] = _sub("o", "大阪の補助金", "2026-11-01T17:00:00+09:00", ["大阪府"], ["共通"])
+    for n in range(3):  # 建設業向けが3件 → 業種別のページを作る
+        items[f"k{n}"] = _sub(f"k{n}", f"建設業の補助金{n}", "2026-11-01T17:00:00+09:00", ["全国"], ["建設・不動産"])
+    items["c"] = _sub("c", "介護の補助金", "2026-11-01T17:00:00+09:00", ["全国"], ["医療・介護・福祉"])  # 1件だけ
     (tmp_path / "chiiki").mkdir()
     (tmp_path / "chiiki" / "osaka.html").write_text("old", encoding="utf-8")  # 基準を下回った古いページ
+    (tmp_path / "gyotai").mkdir()
+    (tmp_path / "gyotai" / "iryo-kaigo-fukushi.html").write_text("old", encoding="utf-8")
     made = pages.build({k: v for k, v in items.items()}, cfg, now, [], out=tmp_path)
     assert made["chiiki"] == 1 and (tmp_path / "chiiki" / "tokyo.html").exists()
     assert not (tmp_path / "chiiki" / "osaka.html").exists()
-    for p in ("index.html", "list/index.html", "gyotai/inshokuten.html", "chiiki/index.html", "privacy.html"):
+    # 検索に登録済みの食の3ページは、件数が少なくても残す。介護は1件なので作らず、古いページは消す
+    for p in ("index.html", "list/index.html", "gyotai/index.html", "gyotai/inshokuten.html",
+              "gyotai/shokuhin-seizo.html", "gyotai/shokuhin-oroshi-kouri.html", "gyotai/kensetsu-fudosan.html",
+              "chiiki/index.html", "privacy.html"):
         assert (tmp_path / p).exists(), p
+    assert not (tmp_path / "gyotai" / "iryo-kaigo-fukushi.html").exists()
     html = (tmp_path / "gyotai" / "inshokuten.html").read_text(encoding="utf-8")
     assert "飲食店が使える補助金・公募の一覧（受付中・2026年10月更新）" in html and "東京の補助金0" in html
+    assert 'href="../gyotai/kensetsu-fudosan.html">建設・不動産</a>' in html  # 作った業種のページだけ「探す」欄に出る
+    assert "iryo-kaigo-fukushi.html" not in html
+    idx = (tmp_path / "gyotai" / "index.html").read_text(encoding="utf-8")
+    assert '<a href="kensetsu-fudosan.html">建設業・不動産業</a><span class="n">3件</span>' in idx
     sm = (tmp_path / "sitemap.xml").read_text(encoding="utf-8")
     assert "chiiki/tokyo.html</loc><lastmod>2026-10-22</lastmod>" in sm and "osaka" not in sm
+    assert "/gyotai/</loc>" in sm and "gyotai/kensetsu-fudosan.html</loc>" in sm and "iryo-kaigo" not in sm
 
 
-def test_industry_limited_to_other_trades_is_excluded():
+def test_industry_limited_subsidies_go_to_their_industry():
     cfg = Config.load()
     now = datetime(2026, 10, 22, 7, 0, tzinfo=JST)
     bus = Item(source_id="jgrants", publisher="jGrants（デジタル庁）", kind=KIND_SUBSIDY,
@@ -219,4 +259,5 @@ def test_industry_limited_to_other_trades_is_excluded():
                 title="食のまち推進補助金", url="https://example.jp/food", deadline="2026-11-30T17:00:00+09:00")
     food.industries_raw, food.body_text = "製造業 / 卸売業、小売業 / 宿泊業、飲食サービス業", "中小企業"
     classify_all([bus, food], cfg.rules, now, cfg.sources)
-    assert not bus.relevant and food.relevant
+    assert bus.relevant and bus.business_types == ["運輸・物流"]
+    assert food.relevant and {"飲食店", "食品卸・小売", "小売", "製造業"} <= set(food.business_types)

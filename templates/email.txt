@@ -26,7 +26,7 @@
 {% endif %}
 {% endmacro %}
 {{ cfg.service.name }}
-{{ issue_date }}号　飲食・食品の補助金・公募と行政の動き
+{{ issue_date }}号　補助金・公募の締切と新着
 対象期間：{{ period }}
 {% if cfg.site.url %}
 ウェブで読む：{{ cfg.site.url.rstrip('/') }}/issues/{{ issue_slug }}.html

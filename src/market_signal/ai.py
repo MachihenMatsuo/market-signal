@@ -1,7 +1,7 @@
 """AIによる見立て（任意）。
 
 - AIに事実は書かせない。題名・日付・締切・URLは情報源の値をそのまま使う。
-- AIが返すのは「載せるか」「業態」「重要度」「一言の見立て」だけ。
+- AIが返すのは「載せるか」「業種」「重要度」「一言の見立て」だけ（補助金・公募は、AIの判断で外さない）。
 - 見立てに、原文にない数字が入っていたら捨てる（機械による照合）。
 - 月の利用額が上限に達したら、その月はAIを使わず判定基準だけで動く。
 APIキー（ANTHROPIC_API_KEY）が無ければ、何もしない。
@@ -17,16 +17,14 @@ import requests
 
 from . import store
 from .config import Config, now_jst
-from .models import Item
+from .models import KIND_SUBSIDY, Item
 
 API_URL = "https://api.anthropic.com/v1/messages"
 DIGITS = re.compile(r"[0-9０-９]+")
-ALLOWED_TYPES = {"飲食店", "食品製造", "食品卸・小売", "共通"}
-
-SYSTEM_PROMPT = """あなたは、飲食・食品の事業者（飲食店、食品メーカー、食品卸・小売）向けに、行政の発表と補助金・公募を毎週届けるサービスの編集担当です。
+SYSTEM_PROMPT = """あなたは、中小企業・小規模事業者向けに、補助金・公募と行政の発表を毎週届けるサービスの編集担当です。
 渡された各項目について、次をJSONで返してください。
-- relevant: 飲食・食品の事業者が知っておく価値があれば true
-- business_types: 次から当てはまるものすべて（飲食店 / 食品製造 / 食品卸・小売 / 共通）。業態を問わず関係するなら 共通
+- relevant: 事業者が知っておく価値があれば true
+- business_types: 次から当てはまるものすべて（{types} / 共通）。業種を問わず関係するなら 共通
 - importance: 高 / 中 / 低（高＝営業・安全・法令対応に直接影響、または締切が近い。中＝使える可能性が高い。低＝参考）
 - note: 事業者がどう活かせるか、何に気をつけるかを、40字以内の一文で。
 
@@ -88,6 +86,7 @@ def annotate(items: list[Item], cfg: Config) -> dict[str, Any]:
     batch = int(cfg.s("ai", "batch_size", default=10))
     model = cfg.s("ai", "model")
     targets = [it for it in items if it.relevant and not it.ai_used][:max_items]
+    allowed = set((cfg.rules.get("business_types") or {}).keys()) | {"共通"}
 
     for i in range(0, len(targets), batch):
         if month_cost_jpy(cfg) >= budget:
@@ -118,7 +117,7 @@ def annotate(items: list[Item], cfg: Config) -> dict[str, Any]:
                     "max_tokens": int(cfg.s("ai", "max_tokens", default=1500)),
                     # 思考機能は使わない（思考の分も出力として課金されるため）
                     "thinking": {"type": "disabled"},
-                    "system": SYSTEM_PROMPT,
+                    "system": SYSTEM_PROMPT.replace("{types}", " / ".join(allowed - {"共通"})),
                     "messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
                 },
                 timeout=60,
@@ -141,10 +140,10 @@ def annotate(items: list[Item], cfg: Config) -> dict[str, Any]:
             if not it:
                 continue
             it.ai_used = True
-            if r.get("relevant") is False:
+            if r.get("relevant") is False and it.kind != KIND_SUBSIDY:
                 it.relevant = False
                 continue
-            types = [t for t in (r.get("business_types") or []) if t in ALLOWED_TYPES]
+            types = [t for t in (r.get("business_types") or []) if t in allowed]
             if types:
                 it.business_types = types
             imp = r.get("importance")

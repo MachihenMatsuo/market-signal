@@ -18,7 +18,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40   # 2026年11月30日：集める補助金を全業種に広げたため延長
     environment:
       name: github-pages
     env:
@@ -32,7 +32,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: 情報源から集める
         run: python -m market_signal collect
-      - name: トップ・受付中の一覧・業態別・都道府県別のページを作り直す
+      - name: トップ・受付中の一覧・業種別・都道府県別のページを作り直す
         run: python -m market_signal pages
       - name: 記録を保存
         run: |

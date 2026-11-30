@@ -3,7 +3,7 @@
   python -m market_signal collect      毎日：情報源から集めて保存
   python -m market_signal weekly       毎週：集める→選ぶ→照合→AIの見立て→ページとメールを作る→配信
   python -m market_signal weekly --dry-run   配信だけしない（作ったメールは out/ に保存）
-  python -m market_signal pages        毎日：トップ・受付中の一覧・業態別・都道府県別のページを作り直す
+  python -m market_signal pages        毎日：トップ・受付中の一覧・業種別・都道府県別のページを作り直す
   python -m market_signal audit        月1回：点検用に3件を選ぶ
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ def _archive() -> list[dict]:
 
 
 def cmd_pages(cfg: Config) -> dict:
-    """毎日：検索から来る人のためのページ（トップ・一覧・業態別・都道府県別）を作り直す。"""
+    """毎日：検索から来る人のためのページ（トップ・一覧・業種別・都道府県別）を作り直す。"""
     now = now_jst()
     made = pages.build(_reclassified_items(cfg, now), cfg, now, _archive())
     print(json.dumps({"ページ": made}, ensure_ascii=False))
@@ -132,7 +132,7 @@ def cmd_weekly(cfg: Config, dry_run: bool, skip_collect: bool, check_url=url_ok)
                        "ids": [it.id for it in chosen], "sent": True,
                        "created": now.isoformat(timespec="seconds")})
         store.save_issues(issues)
-    pages.build(items, cfg, now, _archive())  # トップ（号の一覧を含む）・一覧・業態別・都道府県別も作り直す
+    pages.build(items, cfg, now, _archive())  # トップ（号の一覧を含む）・一覧・業種別・都道府県別も作り直す
     print(json.dumps({"件名": subject, "掲載": len(chosen), "照合で除外": stats, "AI": ai_stats,
                       "ページ": str(page), "配信": result, "試し実行": dry_run}, ensure_ascii=False, indent=1))
     return 0

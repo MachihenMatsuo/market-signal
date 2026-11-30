@@ -3,9 +3,9 @@
 # ─────────────────────────────────────────────
 
 service:
-  name: 食の補助金・行政ウォッチ   # 公開ページ・メールに出る名前（登録フォームと合わせる。旧仮称：Market Signal Japan）
-  short_name: 食の補助金・行政ウォッチ
-  tagline: 飲食・食品の事業者が使える補助金・公募の締切と、国の発表を、発表元の原文リンク付きで毎週まとめます。
+  name: 気になる補助金・お得に事業   # 公開ページ・メールに出る名前（登録フォームと合わせる。2026年11月30日に「食の補助金・行政ウォッチ」から変更）
+  short_name: 気になる補助金・お得に事業
+  tagline: 受付中の補助金・公募を、業種と地域で探せるようにまとめています。締切が近い順に、発表元の原文リンク付きで毎朝更新。
 
 # 送信者の表示（特定電子メール法で、メールごとに表示が必要）
 operator:
@@ -22,7 +22,7 @@ site:
   google_site_verification: r2XQHP96IVSNI_zqGF_sH6FEOvGm1bYHPLBke9xaqtY
 
 signup:
-  # Brevoで作った登録フォーム（「食の補助金・行政ウォッチ 配信登録」）のURL
+  # Brevoで作った登録フォームのURL（フォームの名前は「気になる補助金・お得に事業 配信登録」にそろえる）
   url: https://34ffeb13.sibforms.com/serve/MUIFANA2zsNwfOLZW9legzNNjLJ3A5fhDBE2SHsWnKuj1rsUnl0Z3kCGWSDDRXmpc4GBKnRavSxbVqJ_4hpAFsZnK22cvv8MGc5l-Hfx9qeQaJw9pvi2D5d2cnyY9Pu9avm-2H21q6Oj3JyAAwjsCs_pSkTwbiYPT_0bvlUeSUnfE4OOS6t8cnIugggan8fT3GcVzocCLVHjkiO7RQ==
 
 issue:
@@ -53,8 +53,8 @@ ai:
 email:
   provider: brevo    # APIキー（EMAIL_API_KEY）が未登録の間は、メールを送らずに知らせる
   provider_label: Brevo
-  list_id: 3                       # Brevoの登録者リスト「食の補助金・行政ウォッチ 登録者」の番号
-  sender_name: 食の補助金・行政ウォッチ   # 受信者に見える差出人名（登録フォームの名前と合わせる）
+  list_id: 3                       # Brevoの登録者リストの番号（リストの名前は「気になる補助金・お得に事業 登録者」にそろえる）
+  sender_name: 気になる補助金・お得に事業   # 受信者に見える差出人名（登録フォームの名前と合わせる）
   sender_email: news@machihen.com   # 送信専用。Brevoで machihen.com を認証済み（2026年10月20日）
   reply_to: info@machihen.com
   daily_limit: 300                 # Brevo無料プランの1日の上限

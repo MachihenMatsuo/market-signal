@@ -23,7 +23,7 @@ concurrency:
 jobs:
   weekly:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50   # 2026年11月30日：集める補助金を全業種に広げたため延長
     environment:
       name: github-pages
     env:

@@ -4,8 +4,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>飲食店・食品事業者が使える補助金・公募の一覧と締切（{{ updated_ym }}更新）｜{{ cfg.service.name }}</title>
-<meta name="description" content="飲食店・食品メーカー・食品卸が使える受付中の補助金・公募{{ open_total }}件を、締切が近い順・業態別・都道府県別にまとめています。発表元の原文リンク付きで毎朝更新。毎週月曜にはメールでも届けます（無料）。">
+<title>受付中の補助金・公募の一覧と締切（{{ updated_ym }}更新）｜{{ cfg.service.name }}</title>
+<meta name="description" content="受付中の補助金・公募{{ open_total }}件を、締切が近い順・業種別・都道府県別にまとめています。発表元の原文リンク付きで毎朝更新。毎週月曜にはメールでも届けます（無料）。">
 {% if base %}<link rel="canonical" href="{{ base }}">{% endif %}
 {% include "_style.html" %}
 {% include "_head_extra.html" %}
@@ -13,11 +13,11 @@
 <body>
 <header class="site"><div class="wrap">
   <p class="brand">{{ cfg.service.name }}</p>
-  <h1>飲食店・食品事業者が使える<br>補助金・公募の一覧と締切</h1>
+  <h1>受付中の補助金・公募の<br>一覧と締切</h1>
   <p class="sub">{{ cfg.service.tagline }}（{{ today }}更新）</p>
 </div></header>
 <main class="wrap">
-  <p class="lead">{{ today }}時点で受付中の補助金・公募のうち、飲食・食品の事業者が使えるものは{{ open_total }}件です。題名・締切・対象地域は、発表元のデータをそのまま載せています。毎朝、自動で更新しています。</p>
+  <p class="lead">{{ today }}時点で受付中の補助金・公募は{{ open_total }}件です。業種別・都道府県別のページからも探せます。題名・締切・対象地域は、発表元のデータをそのまま載せています。毎朝、自動で更新しています。</p>
   {% include "_nav.html" %}
   {% include "_signup.html" %}
 
