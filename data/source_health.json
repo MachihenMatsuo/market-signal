@@ -2,7 +2,7 @@
  "jgrants": {
   "consecutive_failures": 0,
   "last_count": 274,
-  "last_success": "2026-12-01T19:07:53+09:00"
+  "last_success": "2026-12-03T01:59:37+09:00"
  },
  "maff_press": {
   "consecutive_failures": 0,
@@ -13,6 +13,6 @@
   "consecutive_failures": 0,
   "last_count": 25,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://mirasapo-plus.go.jp/category/infomation/subsidy/feed/",
-  "last_success": "2026-12-01T19:07:58+09:00"
+  "last_success": "2026-12-03T01:59:43+09:00"
  }
 }
