@@ -230,5 +230,37 @@
   "sent": true,
   "slug": "2026-11-23",
   "total": 30
+ },
+ {
+  "created": "2026-12-28T10:22:50+09:00",
+  "ids": [
+   "09a6f074bf31061b",
+   "0cec1c1106c4ff7a",
+   "17ad37349fc91842",
+   "1a7dc4a0172a927a",
+   "1b363329087c6cdb",
+   "2bb38291ec95fc0d",
+   "2daae2c788224159",
+   "3a450b7af9d28c01",
+   "3bc6b8e7a5597b1b",
+   "5e3cd4d815f6c26e",
+   "6e2656b3638c3de5",
+   "76c46efaa382aea2",
+   "8c8fc9dc4c1f202f",
+   "a4ee7d129c0fb893",
+   "a771799be39b1953",
+   "b174dbc9a4ee93dd",
+   "b32f2d15b5591f29",
+   "b4f0e8b04fca1d4b",
+   "b63b35e477e27420",
+   "c6868285f5c58d0a",
+   "d6ef7bf850d784e2",
+   "d8ea3fa6fdb6658c",
+   "f09d7b13a089df15"
+  ],
+  "label": "2026年12月28日（月）",
+  "sent": true,
+  "slug": "2026-12-28",
+  "total": 23
  }
 ]
